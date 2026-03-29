@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Nitro Racer: Enemy Traffic</title>
+    <style>
+        body { margin: 0; background: #000; display: flex; flex-direction: column; align-items: center; color: white; font-family: 'Arial Black', sans-serif; overflow: hidden; }
+        .hud { margin-top: 10px; display: flex; gap: 40px; background: rgba(0,0,0,0.9); padding: 15px 25px; border-radius: 12px; border: 2px solid #444; }
+        .bar-bg { width: 120px; height: 12px; background: #111; border-radius: 6px; margin: 5px 0; border: 1px solid #555; overflow: hidden; }
+        .fill { height: 100%; width: 0%; transition: width 0.1s; background: #00d2ff; box-shadow: 0 0 10px #00d2ff; }
+        .ammo-txt { color: #f1c40f; font-size: 1.2rem; }
+        canvas { background: #080808; border: 4px solid #222; margin-top: 10px; }
+        #overlay { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.9); display: flex; flex-direction: column; justify-content: center; align-items: center; z-index: 10; }
+        button { padding: 15px 40px; background: #fff; border: none; font-weight: bold; cursor: pointer; border-radius: 8px; font-size: 1.4rem; }
+    </style>
+</head>
+<body>
+    <div class="hud">
+        <div>P1 [HP: <span id="hp">3</span>]</div>
+        <div>NITRO: <div class="bar-bg"><div id="nFill" class="fill"></div></div></div>
+        <div>AMMO: <span id="ammo" class="ammo-txt">100</span></div>
+        <div>SCORE: <span id="score">0</span></div>
+    </div>
+
+    <div style="position: relative;">
+        <canvas id="gameCanvas" width="600" height="600"></canvas>
+        <div id="overlay">
+            <h1 id="msg">ENEMY CARS DETECTED</h1>
+            <button onclick="start()">START ENGINE</button>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        let gameActive = false, score = 0, ammo = 100, hp = 3, nitro = 0, roadOffset = 0;
+        let p = { x: 275, y: 480, w: 50, h: 90, speed: 7, isNitro: false };
+        let enemies = [], bullets = [], keys = {};
+
+        function start() {
+            gameActive = true; score = 0; ammo = 100; hp = 3; nitro = 0; enemies = [];
+            document.getElementById('overlay').style.display = 'none';
+            loop();
+        }
+
+        document.addEventListener('keydown', e => {
+            keys[e.code] = true;
+            if(e.code === 'Enter' && ammo > 0 && gameActive) {
+                bullets.push({x: p.x + 22, y: p.y}); ammo--;
+            }
+            if(e.code === 'ShiftRight' && nitro >= 100) {
+                p.isNitro = true; nitro = 0; p.speed = 15; ammo = 100;
+                setTimeout(() => { p.isNitro = false; p.speed = 7; }, 3000);
+            }
+        });
+        document.addEventListener('keyup', e => keys[e.code] = false);
+
+        function update() {
+            if(!gameActive) return;
+            roadOffset += 12;
+            if(keys['ArrowLeft'] && p.x > 10) p.x -= p.speed;
+            if(keys['ArrowRight'] && p.x < 540) p.x += p.speed;
+
+            // Spawn Enemy Cars
+            if(Math.random() < 0.04) enemies.push({x: Math.random()*550, y: -100, vx: 0});
+
+            bullets.forEach((b, i) => {
+                b.y -= 20;
+                enemies.forEach((en, j) => {
+                    if(b.x > en.x && b.x < en.x+50 && b.y < en.y+90) {
+                        enemies.splice(j,1); bullets.splice(i,1);
+                        score += 10; nitro = Math.min(100, nitro + 10);
+                        ammo = 100; // Refill 100 ammo on hit
+                    }
+                });
+            });
+
+            enemies.forEach((en, i) => {
+                en.y += 6;
+                // Enemy AI: Move toward player
+                if(en.y > 0 && en.y < p.y) {
+                    if(en.x < p.x) en.x += 1.5;
+                    else en.x -= 1.5;
+                }
+
+                // Collision
+                if(p.x < en.x+40 && p.x+40 > en.x && p.y < en.y+80 && p.y+80 > en.y) {
+                    if(p.isNitro) { enemies.splice(i,1); score += 20; }
+                    else { hp--; enemies.splice(i,1); if(hp <= 0) die(); }
+                }
+                if(en.y > 600) enemies.splice(i, 1);
+            });
+
+            document.getElementById('hp').innerText = hp;
+            document.getElementById('ammo').innerText = ammo;
+            document.getElementById('score').innerText = score;
+            document.getElementById('nFill').style.width = nitro + "%";
+        }
+
+        function drawCar(x, y, color, isPlayer) {
+            ctx.save();
+            if(!isPlayer) { // Enemy Lights
+                ctx.shadowBlur = 15; ctx.shadowColor = "orange";
+            } else { // Player White Lights
+                ctx.shadowBlur = 40; ctx.shadowColor = "white";
+                ctx.fillStyle = "white";
+                ctx.fillRect(x+5, y-10, 10, 8); ctx.fillRect(x+35, y-10, 10, 8);
+            }
+            ctx.fillStyle = color;
+            ctx.beginPath(); ctx.roundRect(x, y, 50, 90, 8); ctx.fill();
+            ctx.fillStyle = "black"; ctx.fillRect(x+8, y+20, 34, 25);
+            ctx.restore();
+        }
+
+        function draw() {
+            ctx.clearRect(0,0,600,600);
+            ctx.setLineDash([40,40]); ctx.lineDashOffset = -roadOffset;
+            ctx.strokeStyle = "#333"; ctx.lineWidth = 4;
+            ctx.beginPath(); ctx.moveTo(300, 0); ctx.lineTo(300, 600); ctx.stroke();
+
+            bullets.forEach(b => { ctx.fillStyle = "white"; ctx.fillRect(b.x, b.y, 4, 20); });
+            enemies.forEach(en => drawCar(en.x, en.y, "#444", false));
+            drawCar(p.x, p.y, p.isNitro ? "#f1c40f" : "#00d2ff", true);
+        }
+
+        function die() { gameActive = false; document.getElementById('overlay').style.display = 'flex'; document.getElementById('msg').innerText = "WASTED!"; }
+        function loop() { if(gameActive) { update(); draw(); requestAnimationFrame(loop); } }
+    </script>
+</body>
+</html>
